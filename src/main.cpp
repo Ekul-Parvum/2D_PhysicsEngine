@@ -62,6 +62,7 @@ int main(int argc, char* args[])
 
             // Clear screen:
             printf("\033[H\033[2J");
+            printf("--- ---| FRAME START |--- ---\n");
 
             // Handle events on queue:
             while (SDL_PollEvent(&event) != 0)
@@ -74,10 +75,10 @@ int main(int argc, char* args[])
 
                 if (event.type == SDL_KEYDOWN)
                 {
-                    // if (event.key.keysym.sym == SDLK_w && !event.key.repeat)
-                    // {
-                    //     gameObject.setYVelocity(-5);
-                    // }
+                    if (event.key.keysym.sym == SDLK_w && !event.key.repeat)
+                    {
+                        gameObject.setYVelocity(-5);
+                    }
                 }
 
 
@@ -96,14 +97,14 @@ int main(int argc, char* args[])
             {
                 gameObject.moveCenterPos(speed, 0);
             }
-            if (currentKeyStates[ SDL_SCANCODE_W ])
-            {
-                gameObject.moveCenterPos(0, -speed);
-            }
-            if (currentKeyStates[ SDL_SCANCODE_S ])
-            {
-                gameObject.moveCenterPos(0, speed);
-            }
+            // if (currentKeyStates[ SDL_SCANCODE_W ])
+            // {
+            //     gameObject.moveCenterPos(0, -speed);
+            // }
+            // if (currentKeyStates[ SDL_SCANCODE_S ])
+            // {
+            //     gameObject.moveCenterPos(0, speed);
+            // }
             if (currentKeyStates[ SDL_SCANCODE_RIGHT ])
             {
                 gameObject.rotateAngle(5);

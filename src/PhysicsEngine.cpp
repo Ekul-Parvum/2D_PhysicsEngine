@@ -86,11 +86,6 @@ void PhysicsEngine::applyVelocities()
     // Create and resolve contracts:
     std::vector<Contract> contracts = createContracts();
     resolveContracts(contracts);
-
-    for (int i = 0; i < (int)mPhysicsObjects.size(); i++)
-    {
-        printf("Vel Y: %f", mPhysicsObjects[i]->getYVelocity());
-    }
 }
 
 /// @brief Tests if two physicsObjects are colliding - But assumes they are both right side up/at angle 0
@@ -127,7 +122,6 @@ bool PhysicsEngine::isCollisionNoAngle(PhysicsObject* physicsObject1, PhysicsObj
     }
     else
     {
-        printf("COLLISION NO ANGLE\n");
         return true;
     }
 }
@@ -193,7 +187,6 @@ bool PhysicsEngine::isCollisionWithAngle(PhysicsObject* physicsObject1, PhysicsO
             return false;
     }
 
-    printf("COLLISION WITH ANGLE\n");
     return true;
 }
 
@@ -204,14 +197,24 @@ bool PhysicsEngine::isCollisionWithBound(PhysicsObject* physicsObject)
 {
     // TODO: Modify this to work on physicsObjects at an angle
 
-    Point_f     pos     = physicsObject->getCenterPos();
-    int         width   = physicsObject->getWidth();
-    int         height  = physicsObject->getHeight();
+    Point_f     pos         = physicsObject->getCenterPos();
+    float       halfWidth   = physicsObject->getWidth() / 2.0;
+    float       halfHeight  = physicsObject->getHeight() / 2.0;
+    float       angle       = physicsObject->getAngle() * Constants::PI / 180.0f;
 
-    if (pos.x < mRightBound ||
-        pos.x + width > mLeftBound ||
-        pos.y < mUpperBound ||
-        pos.y + height > mLowerBound)
+    // Project object radius onto the x & y axes
+    float radiusX = halfWidth * fabs(cos(angle)) + halfHeight * fabs(sin(angle));
+    float radiusY = halfWidth * fabs(sin(angle)) + halfHeight * fabs(cos(angle));
+
+    float leftEdge = pos.x - radiusX;
+    float rightEdge = pos.x + radiusX;
+    float topEdge = pos.y - radiusY;
+    float bottomEdge = pos.y + radiusY;
+
+    if (leftEdge < mLeftBound ||
+        rightEdge > mRightBound ||
+        topEdge < mUpperBound ||
+        bottomEdge > mLowerBound)
     {
         return true;
     }
@@ -265,12 +268,7 @@ void PhysicsEngine::resolveContracts(std::vector<Contract> contracts)
         }
         else
         {
-            printf("About to resolve collisions");
-            bool result = resolveCollision(contracts[i].mPhysicsObject1, contracts[i].mPhysicsObject2);
-            if (!result)
-            {
-                printf("Failed Contract\n");
-            }
+            resolveCollision(contracts[i].mPhysicsObject1, contracts[i].mPhysicsObject2);
         }
     }
 }
@@ -293,7 +291,6 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
     6. Deal with velocities - otherwise could have accelerations like gravity endlessly pushing into objects.
     */
 
-    printf("Step 1");
     // -- -- --| Step 1. Get the relevant data about the physicsObject |-- -- --
     Point_f pos1 = physicsObject1->getCenterPos();
     Point_f pos2 = physicsObject2->getCenterPos();
@@ -308,7 +305,6 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
     float angle1 = physicsObject1->getAngle() * Constants::PI / 180.0f;
     float angle2 = physicsObject2->getAngle() * Constants::PI / 180.0f;
     
-    printf("Step 2");
     // -- -- --| Step 2. Get the axes that the collision could be potentialy resolved through |-- -- --
     Point_f axes[4] = {
         { cos(angle1), sin(angle1) },
@@ -317,7 +313,6 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
         { -sin(angle2), cos(angle2) }
     };
 
-    printf("Step 3");
     // -- -- --| Step 3. For every axis, calculate the overlap of the hitboxes projected onto that axis |-- -- --
     float smallestOverlap = std::numeric_limits<float>::infinity();
     Point_f axisWithSmallestOverlap = {0, 0};
@@ -355,7 +350,6 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
         if (overlap <= 0)
             return false;
 
-    printf("Step 4");
         // -- -- --| Step 4. Save the axis with the smallest overlap |-- -- --
         if (overlap < smallestOverlap)
         {
@@ -364,7 +358,6 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
         }
     }
 
-    printf("Step 5");
     // -- -- --| Step 5. Move the phyisicsObjects along the chosen axis to resolve the collision |-- -- --
     // Ensure axisWithSmallestOverlap points from Object 2 toward Object 1
     if (centerDiff.x * axisWithSmallestOverlap.x + centerDiff.y * axisWithSmallestOverlap.y > 0)
@@ -417,33 +410,76 @@ bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObjec
 void PhysicsEngine::resolveBoundCollision(PhysicsObject* physicsObject1)
 {
     Point_f pos = physicsObject1->getCenterPos();
-    int height = physicsObject1->getHeight();
-    int width = physicsObject1->getWidth();
+    float       halfWidth   = physicsObject1->getWidth() / 2.0;
+    float       halfHeight  = physicsObject1->getHeight() / 2.0;
+    float       angle       = physicsObject1->getAngle() * Constants::PI / 180.0f;
 
-    // Resolve lower bound collision:
-    if (pos.y + height / 2 > mLowerBound)
+    // Project object radius onto the x & y axes
+    float radiusX = halfWidth * fabs(cos(angle)) + halfHeight * fabs(sin(angle));
+    float radiusY = halfWidth * fabs(sin(angle)) + halfHeight * fabs(cos(angle));
+
+    float leftEdge = pos.x - radiusX;
+    float rightEdge = pos.x + radiusX;
+    float topEdge = pos.y - radiusY;
+    float bottomEdge = pos.y + radiusY;
+
+    if (leftEdge < mLeftBound)
     {
-        physicsObject1->setYVelocity(0);
-        physicsObject1->setCenterYPos(mLowerBound - physicsObject1->getHeight() / 2);
+        physicsObject1->moveCenterPos(mLeftBound - leftEdge, 0.0f);
+        if (physicsObject1->getXVelocity() < 0)
+        {
+            physicsObject1->setXVelocity(0);
+        }
     }
-    // Resolve upper bound collision:
-    if (pos.y - height / 2 < mUpperBound)
+    if (rightEdge > mRightBound)
     {
-        physicsObject1->setYVelocity(0);
-        physicsObject1->setCenterYPos(mUpperBound + height / 2);
+        physicsObject1->moveCenterPos(mRightBound - rightEdge, 0.0f);
+        if (physicsObject1->getXVelocity() > 0)
+        {
+            physicsObject1->setXVelocity(0);
+        }
     }
-    // Resolve left bound collision:
-    if (pos.x - height / 2 < mLeftBound)
+    if (topEdge < mUpperBound)
     {
-        physicsObject1->setXVelocity(0);
-        physicsObject1->setCenterXPos(mLeftBound + height / 2);
+        physicsObject1->moveCenterPos(0.0f, mUpperBound - topEdge);
+        if (physicsObject1->getYVelocity() < 0)
+        {
+            physicsObject1->setYVelocity(0);
+        }
     }
-    // Resolve right bound collision:
-    if (pos.x + width / 2 > mRightBound)
+    if (bottomEdge > mLowerBound)
     {
-        physicsObject1->setXVelocity(0);
-        physicsObject1->setCenterXPos(mRightBound - width / 2);
+        physicsObject1->moveCenterPos(0.0f, mLowerBound - bottomEdge);
+        if (physicsObject1->getYVelocity() > 0)
+        {
+            physicsObject1->setYVelocity(0);
+        }
     }
+
+    // // Resolve lower bound collision:
+    // if (pos.y + height / 2 > mLowerBound)
+    // {
+    //     physicsObject1->setYVelocity(0);
+    //     physicsObject1->setCenterYPos(mLowerBound - physicsObject1->getHeight() / 2);
+    // }
+    // // Resolve upper bound collision:
+    // if (pos.y - height / 2 < mUpperBound)
+    // {
+    //     physicsObject1->setYVelocity(0);
+    //     physicsObject1->setCenterYPos(mUpperBound + height / 2);
+    // }
+    // // Resolve left bound collision:
+    // if (pos.x - height / 2 < mLeftBound)
+    // {
+    //     physicsObject1->setXVelocity(0);
+    //     physicsObject1->setCenterXPos(mLeftBound + height / 2);
+    // }
+    // // Resolve right bound collision:
+    // if (pos.x + width / 2 > mRightBound)
+    // {
+    //     physicsObject1->setXVelocity(0);
+    //     physicsObject1->setCenterXPos(mRightBound - width / 2);
+    // }
 }
 
 /// @brief Frees all the physicsObjects in physicsEngine
