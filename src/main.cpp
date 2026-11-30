@@ -238,7 +238,7 @@ bool initSDL2()
 /// @brief Gives the physicsEngine all the values it needs to run
 void initPhysicsEngine()
 {
-    // physicsEngine.setGravity(0.05);
+    physicsEngine.setGravity(0.05);
     physicsEngine.setLowerBound(Constants::SCREEN_HEIGHT);
     physicsEngine.setUpperBound(0);
     physicsEngine.setRightBound(Constants::SCREEN_WIDTH);

@@ -49,7 +49,7 @@ namespace Ekul {
 
         void resolveContracts(std::vector<Contract> contracts);
 
-        void resolveCollision(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2);
+        bool resolveCollision(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2);
 
         void resolveBoundCollision(PhysicsObject* physicsObject1);
 

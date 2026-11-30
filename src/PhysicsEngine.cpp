@@ -86,6 +86,11 @@ void PhysicsEngine::applyVelocities()
     // Create and resolve contracts:
     std::vector<Contract> contracts = createContracts();
     resolveContracts(contracts);
+
+    for (int i = 0; i < (int)mPhysicsObjects.size(); i++)
+    {
+        printf("Vel Y: %f", mPhysicsObjects[i]->getYVelocity());
+    }
 }
 
 /// @brief Tests if two physicsObjects are colliding - But assumes they are both right side up/at angle 0
@@ -94,7 +99,6 @@ void PhysicsEngine::applyVelocities()
 /// @return Returns true if they are colliding, false otherwise
 bool PhysicsEngine::isCollisionNoAngle(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2)
 {
-    // TODO: Modify this to also consider the angle of the objects
 
     Point_f     pos1    = physicsObject1->getCenterPos();
     int         width1  = physicsObject1->getWidth();
@@ -238,7 +242,7 @@ std::vector<Contract> PhysicsEngine::createContracts()
         for (int j = i + 1; j < (int)mPhysicsObjects.size(); j++)
         {
             // If there is a collision between the i and j physicsObjects, create a contract between them
-            if (isCollisionNoAngle(mPhysicsObjects[i], mPhysicsObjects[j]))
+            if (isCollisionWithAngle(mPhysicsObjects[i], mPhysicsObjects[j]))
             {
                 // Create a contract:
                 contracts.push_back(Contract(mPhysicsObjects[i], mPhysicsObjects[j]));
@@ -261,7 +265,12 @@ void PhysicsEngine::resolveContracts(std::vector<Contract> contracts)
         }
         else
         {
-            resolveCollision(contracts[i].mPhysicsObject1, contracts[i].mPhysicsObject2);
+            printf("About to resolve collisions");
+            bool result = resolveCollision(contracts[i].mPhysicsObject1, contracts[i].mPhysicsObject2);
+            if (!result)
+            {
+                printf("Failed Contract\n");
+            }
         }
     }
 }
@@ -269,41 +278,140 @@ void PhysicsEngine::resolveContracts(std::vector<Contract> contracts)
 /// @brief Moves the two physicsObjects to resolve the collision between them
 /// @param physicsObject1 
 /// @param physicsObject2 
-void PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2)
+/// @return Returns false if there is no collision, and true otherwise.
+bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2)
 {
     // TODO: Modify this to work on physicsObjects that can be at an angle.
+    /* Using Separating Axis Theorem (SAT) with Minimum Translation Vector (MTV)
 
-    // Get the relevant info on the first physicsObject:
-    Point_f pos1    = physicsObject1->getCenterPos();
-    int height1     = physicsObject1->getHeight();
-    int width1      = physicsObject1->getWidth();
+    For convinience of reading, I have split it into several steps:
+    1. Get the relevant data about the physicsObject
+    2. Get the axes that the collision could be potentialy resolved through
+    3. For every axis, calculate the overlap of the hitboxes projected onto that axis
+    4. Save the axis with the smallest overlap
+    5. Move the phyisicsObjects along the chosen axis to resolve the collision
+    6. Deal with velocities - otherwise could have accelerations like gravity endlessly pushing into objects.
+    */
+
+    printf("Step 1");
+    // -- -- --| Step 1. Get the relevant data about the physicsObject |-- -- --
+    Point_f pos1 = physicsObject1->getCenterPos();
+    Point_f pos2 = physicsObject2->getCenterPos();
+
+    float halfWidth1  = physicsObject1->getWidth() / 2.0f;
+    float halfHeight1 = physicsObject1->getHeight() / 2.0f;
+
+    float halfWidth2  = physicsObject2->getWidth() / 2.0f;
+    float halfHeight2 = physicsObject2->getHeight() / 2.0f;
+
+    // Convert angles to radians
+    float angle1 = physicsObject1->getAngle() * Constants::PI / 180.0f;
+    float angle2 = physicsObject2->getAngle() * Constants::PI / 180.0f;
     
-    // And the second:
-    Point_f pos2    = physicsObject2->getCenterPos();
-    int height2     = physicsObject2->getHeight();
-    int width2      = physicsObject2->getWidth();
+    printf("Step 2");
+    // -- -- --| Step 2. Get the axes that the collision could be potentialy resolved through |-- -- --
+    Point_f axes[4] = {
+        { cos(angle1), sin(angle1) },
+        { -sin(angle1), cos(angle1) },
+        { cos(angle2), sin(angle2) },
+        { -sin(angle2), cos(angle2) }
+    };
 
-    float overlapX = (width1 + width2) / 2.0f - abs(pos1.x - pos2.x);
-    float overlapY = (height1 + height2) / 2.0f - abs(pos1.y - pos2.y);
+    printf("Step 3");
+    // -- -- --| Step 3. For every axis, calculate the overlap of the hitboxes projected onto that axis |-- -- --
+    float smallestOverlap = std::numeric_limits<float>::infinity();
+    Point_f axisWithSmallestOverlap = {0, 0};
+    
+    // Vector from object 1 to object 2
+    Point_f centerDiff = {
+        pos2.x - pos1.x,
+        pos2.y - pos1.y
+    };
 
-    Point_f movement = {0, 0};
-
-    if (overlapX < overlapY)
+    // Check overlap on each axis
+    for (int i = 0; i < 4; i++)
     {
-        movement.x = (pos1.x < pos2.x) ? -overlapX / 2.0 : overlapX / 2.0;
-        physicsObject1->setXVelocity(0);
-        physicsObject2->setXVelocity(0);
-    }
-    else
-    {
-        movement.y = (pos1.y < pos2.y) ? -overlapY / 2.0 : overlapY / 2.0;
-        physicsObject1->setYVelocity(0);
-        physicsObject2->setYVelocity(0);
+        Point_f axis = axes[i];
+
+        // Project center distance onto axis
+        float distance = fabs(
+            centerDiff.x * axis.x +
+            centerDiff.y * axis.y
+        );
+
+        // Calculate projection radius of rectangle 1
+        float radius1 =
+            halfWidth1 * fabs(cos(angle1) * axis.x + sin(angle1) * axis.y) +
+            halfHeight1 * fabs(-sin(angle1) * axis.x + cos(angle1) * axis.y);
+
+        // Calculate projection radius of rectangle 2
+        float radius2 =
+            halfWidth2 * fabs(cos(angle2) * axis.x + sin(angle2) * axis.y) +
+            halfHeight2 * fabs(-sin(angle2) * axis.x + cos(angle2) * axis.y);
+        
+        float overlap = radius1 + radius2 - distance;
+
+        // No overlap means no collision
+        if (overlap <= 0)
+            return false;
+
+    printf("Step 4");
+        // -- -- --| Step 4. Save the axis with the smallest overlap |-- -- --
+        if (overlap < smallestOverlap)
+        {
+            smallestOverlap = overlap;
+            axisWithSmallestOverlap = axis;
+        }
     }
 
-    // Move the physicsObjects equaly along that normal:
-    physicsObject1->moveCenterPos(movement.x, movement.y);
-    physicsObject2->moveCenterPos(-movement.x, -movement.y);
+    printf("Step 5");
+    // -- -- --| Step 5. Move the phyisicsObjects along the chosen axis to resolve the collision |-- -- --
+    // Ensure axisWithSmallestOverlap points from Object 2 toward Object 1
+    if (centerDiff.x * axisWithSmallestOverlap.x + centerDiff.y * axisWithSmallestOverlap.y > 0)
+    {
+        axisWithSmallestOverlap.x = -axisWithSmallestOverlap.x;
+        axisWithSmallestOverlap.y = -axisWithSmallestOverlap.y;
+    }
+
+    Point_f movement1 = {
+        (smallestOverlap / 2.0f) * axisWithSmallestOverlap.x,
+        (smallestOverlap / 2.0f) * axisWithSmallestOverlap.y
+    };
+    Point_f movement2 = {
+        movement1.x * -1,
+        movement1.y * -1
+    };
+    physicsObject1->moveCenterPos(movement1.x, movement1.y);
+    physicsObject2->moveCenterPos(movement2.x, movement2.y);
+
+    float xVelocity1 = physicsObject1->getXVelocity();
+    float yVelocity1 = physicsObject1->getYVelocity();
+    float xVelocity2 = physicsObject2->getXVelocity();
+    float yVelocity2 = physicsObject2->getYVelocity();
+
+    // -- -- --| Step 6. Deal with velocities - otherwise could have accelerations like gravity endlessly pushing into objects. |-- -- --
+    // We should also deal with velocities.
+    // So we figure out how much the velocity of object1 is moving towards the collision
+    float velocityIntoCollision1 = xVelocity1 * axisWithSmallestOverlap.x + yVelocity1 * axisWithSmallestOverlap.y;
+    // If it is less than 0, then it is moving towards the collision in some way.
+    if (velocityIntoCollision1 < 0.0f)
+    {
+        // Subtract the amount it is going into the collision
+        physicsObject1->setXVelocity(xVelocity1 - velocityIntoCollision1 * axisWithSmallestOverlap.x);
+        physicsObject1->setYVelocity(yVelocity1 - velocityIntoCollision1 * axisWithSmallestOverlap.y);
+    }
+    // Same math for object 2:
+    float velocityIntoCollision2 = xVelocity2 * axisWithSmallestOverlap.x + yVelocity2 * axisWithSmallestOverlap.y;
+    // If it is less than 0, then it is moving towards the collision in some way.
+    if (velocityIntoCollision2 < 0.0f)
+    {
+        // Subtract the amount it is going into the collision
+        physicsObject1->setXVelocity(xVelocity2 - velocityIntoCollision2 * axisWithSmallestOverlap.x);
+        physicsObject1->setYVelocity(yVelocity2- velocityIntoCollision2 * axisWithSmallestOverlap.y);
+    }
+
+    // And since there was a collision to resolve, we return true
+    return true;
 }
 
 void PhysicsEngine::resolveBoundCollision(PhysicsObject* physicsObject1)
