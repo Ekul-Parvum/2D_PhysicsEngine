@@ -1,7 +1,7 @@
 /*
 Author: Me
 Purpose: Learn SDL2, and make a cool thing
-Description: Trying to make a simple 2d game
+Description: Trying to make a simple 2d physics engine
 */
 
 // SDL2
@@ -251,7 +251,7 @@ void initPhysicsEngine()
 void makeGameObjects()
 {
     // Init gameobjects
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 50; i++)
     {
         gameObjects.push_back(new Ekul::GameObject(&physicsEngine));
     }
@@ -289,7 +289,7 @@ bool loadMedia()
             gameObjects[i]->setWidth(30);
             gameObjects[i]->setHeight(50);
             gameObjects[i]->rotateAngle(i * 45);
-            gameObjects[i]->setCenterPos(100 + 120 * i, 100 + 90 * i);
+            gameObjects[i]->setCenterPos(i * (Constants::SCREEN_WIDTH / gameObjects.size()), i * (Constants::SCREEN_HEIGHT / gameObjects.size()));
         }
     }
 

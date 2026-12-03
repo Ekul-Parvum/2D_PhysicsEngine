@@ -84,8 +84,11 @@ void PhysicsEngine::applyVelocities()
     }
 
     // Create and resolve contracts:
-    std::vector<Contract> contracts = createContracts();
-    resolveContracts(contracts);
+    for (int i = 0; i < 50; i++)
+    {
+        std::vector<Contract> contracts = createContracts();
+        resolveContracts(contracts);
+    }
 }
 
 /// @brief Tests if two physicsObjects are colliding - But assumes they are both right side up/at angle 0
@@ -195,8 +198,6 @@ bool PhysicsEngine::isCollisionWithAngle(PhysicsObject* physicsObject1, PhysicsO
 /// @return Returns true if it is outside of bounds, false otherwise
 bool PhysicsEngine::isCollisionWithBound(PhysicsObject* physicsObject)
 {
-    // TODO: Modify this to work on physicsObjects at an angle
-
     Point_f     pos         = physicsObject->getCenterPos();
     float       halfWidth   = physicsObject->getWidth() / 2.0;
     float       halfHeight  = physicsObject->getHeight() / 2.0;
@@ -279,7 +280,6 @@ void PhysicsEngine::resolveContracts(std::vector<Contract> contracts)
 /// @return Returns false if there is no collision, and true otherwise.
 bool PhysicsEngine::resolveCollision(PhysicsObject* physicsObject1, PhysicsObject* physicsObject2)
 {
-    // TODO: Modify this to work on physicsObjects that can be at an angle.
     /* Using Separating Axis Theorem (SAT) with Minimum Translation Vector (MTV)
 
     For convinience of reading, I have split it into several steps:
